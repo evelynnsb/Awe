@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -63,6 +63,12 @@ jobs:
           name: Awe
           path: build/Awe.ipa
           if-no-files-found: error
+
+      - name: 发布 IPA 直链
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-${{ github.run_number }}" build/Awe.ipa --title "build-${{ github.run_number }}" --notes "后台播放版" --target "$GITHUB_SHA"
 
   release:
     if: github.ref_type == 'tag'
