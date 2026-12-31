@@ -111,7 +111,9 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
         let was = scene
         isFront = front
         scene = now
-        if now == .active { waiting?.cancel(); gaveUp = false; if pip.isOpen { model.pool.matchPlayer(); pip.comeBack() } }
+        model.pool.backgroundPlay = true
+        if now == .background, front, !isClean { model.pool.setAway(true) }
+        if now == .active { model.pool.setAway(false); waiting?.cancel(); gaveUp = false; if pip.isOpen { model.pool.matchPlayer(); pip.comeBack() } }
         if now == .background, was != .background, isClean, front {
             // 系统设置里关了自动小窗就不会开，这时要停下来，不能只剩声音在后台放
             waiting = Task { [weak self] in
