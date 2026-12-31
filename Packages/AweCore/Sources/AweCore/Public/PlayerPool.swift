@@ -101,7 +101,9 @@ public final class PlayerPool {
     @ObservationIgnored private var userPaused = false
     /// 界面不在前面（进了别的页、切到后台）
     @ObservationIgnored private var isCovered = false
-    @ObservationIgnored private var suspended: Bool { isCovered && !listens }
+    @ObservationIgnored private var suspended: Bool { isCovered && !listens && !isAway }
+    /// 普通刷视频也回桌面/锁屏接着放声音（乐邦加）
+    @ObservationIgnored public var backgroundPlay = false
     /// 「听」的页面在前面：别的页盖住了、回了桌面都接着放
     @ObservationIgnored public var listens = false {
         didSet {
@@ -552,7 +554,7 @@ public final class PlayerPool {
     /// 听着的时候回了桌面，或者回来了。系统会停掉只有画面的播放器，所以走的时候画面摘掉、声音自己走时间；
     /// 回来时画面追上声音，再一起走
     public func setAway(_ on: Bool) {
-        let on = on && listens
+        let on = on && (listens || backgroundPlay)
         guard isAway != on else { return }
         isAway = on
         SoundTrack.stayOpen(on)
