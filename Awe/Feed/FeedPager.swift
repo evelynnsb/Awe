@@ -112,7 +112,7 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
         isFront = front
         scene = now
         model.pool.backgroundPlay = true
-        if now == .background, front, !isClean { model.pool.setAway(true) }
+        if now != .active, front, !isClean { model.pool.setAway(true) } // inactive 就接管声音，等 background 时播放器已被系统暂停、接不回来
         if now == .active { model.pool.setAway(false); waiting?.cancel(); gaveUp = false; if pip.isOpen { model.pool.matchPlayer(); pip.comeBack() } }
         if now == .background, was != .background, isClean, front {
             // 系统设置里关了自动小窗就不会开，这时要停下来，不能只剩声音在后台放
