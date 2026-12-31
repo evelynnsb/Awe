@@ -23,10 +23,83 @@ final class NowPlaying {
         update(listener)
     }
 
+    // MARK: 刷视频后台播放时也调出原生控制器
+    private weak var feed: FeedModel?
+    private var feedStep: ((Int) -> Void)?
+    private var feedWatch: Task<Void, Never>?
+
+    func bindFeed(_ model: FeedModel, step: @escaping (Int) -> Void) {
+        unbind()
+        feed = model
+        feedStep = step
+        let c = MPRemoteCommandCenter.shared()
+        on(c.playCommand) { [weak self] _ in self?.feed?.pool.resume(); self?.updateFeed() }
+        on(c.pauseCommand) { [weak self] _ in self?.feed?.pool.pause(); self?.updateFeed() }
+        on(c.togglePlayPauseCommand) { [weak self] _ in
+            guard let pool = self?.feed?.pool else { return }
+            pool.clock.isPaused ? pool.resume() : pool.pause()
+            self?.updateFeed()
+        }
+        on(c.nextTrackCommand) { [weak self] _ in self?.feedStep?(1) }
+        on(c.previousTrackCommand) { [weak self] _ in self?.feedStep?(-1) }
+        on(c.changePlaybackPositionCommand) { [weak self] at in
+            guard let at, let pool = self?.feed?.pool else { return }
+            let end = pool.clock.duration
+            pool.scrub(to: min(max(at, 0), end > 1 ? end - 1 : max(at, 0)), final: true)
+            self?.updateFeed()
+        }
+        updateFeed()
+        feedWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                self?.refreshFeed()
+            }
+        }
+    }
+
+    private func refreshFeed() {
+        guard let model = feed, let post = model.current, let s = shown else { return updateFeed() }
+        let clock = model.pool.clock
+        let expected = s.isPaused ? s.time : s.time + Date.now.timeIntervalSince(s.at) * Double(s.rate)
+        if s.id != post.id || s.isPaused != clock.isPaused || s.rate != model.pool.rate || abs(s.duration - clock.duration) > 0.5 || abs(expected - clock.time) > 1.5 { updateFeed() }
+    }
+
+    private func updateFeed() {
+        guard let model = feed, let post = model.current else { return }
+        let clock = model.pool.clock, rate = model.pool.rate
+        shown = (post.id, clock.isPaused, rate, clock.duration, clock.time, .now)
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: (post.words.isEmpty ? post.caption : post.words).replacingOccurrences(of: "\n", with: " "),
+            MPMediaItemPropertyArtist: post.author.name,
+            MPMediaItemPropertyAlbumTitle: model.name,
+            MPMediaItemPropertyPlaybackDuration: clock.duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: clock.time,
+            MPNowPlayingInfoPropertyPlaybackRate: clock.isPaused ? 0 : Double(rate),
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+        ]
+        if let art, art.id == post.id { info[MPMediaItemPropertyArtwork] = art.image } else { loadArtFeed(post) }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func loadArtFeed(_ post: Post) {
+        loading?.cancel()
+        loading = Task { [weak self] in
+            guard let url = post.cover ?? post.poster, let image = await ImageStore.shared.image(url, pixels: 800), !Task.isCancelled,
+                  let self, self.feed?.current?.id == post.id else { return }
+            self.art = (post.id, Self.artwork(image))
+            self.updateFeed()
+        }
+    }
+
     func unbind() {
         for (command, token) in tokens { command.removeTarget(token); command.isEnabled = false }
         tokens = []
         loading?.cancel()
+        feedWatch?.cancel()
+        feedWatch = nil
+        feed = nil
+        feedStep = nil
         shown = nil
         art = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
