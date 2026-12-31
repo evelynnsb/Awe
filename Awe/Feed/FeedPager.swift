@@ -89,6 +89,7 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
     /// 回了桌面但小窗没开起来，或者被关掉了
     private var gaveUp = false
     private var waiting: Task<Void, Never>?
+    private var liveSkip: Task<Void, Never>?
     private(set) var isActive: Bool
 
     init(model: FeedModel, isFront: Bool, scene: ScenePhase) {
@@ -323,6 +324,17 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
     private func settle() {
         guard isActive else { return }
         model.settled()
+        // 刷到直播：10 秒没点进直播间就自动跳过
+        liveSkip?.cancel()
+        if let cur = model.current, cur.live != nil, isFront, scene == .active {
+            let id = cur.id
+            liveSkip = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled, let self, self.isActive, self.isFront, self.scene == .active,
+                      self.model.current?.id == id else { return }
+                if !self.step(1), self.model.hasMore { await self.model.loadMore(); _ = self.step(1) }
+            }
+        }
         for i in [model.index - 1, model.index, model.index + 1] where model.posts.indices.contains(i) { attach(model.posts[i].id) }
     }
 
