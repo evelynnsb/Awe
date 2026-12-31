@@ -18,14 +18,7 @@ private struct AvoidsCamera: ViewModifier {
     }
 
     nonisolated private static func measure(_ geo: GeometryProxy) -> Gap {
-        guard #available(iOS 27.1, *) else { return Gap() }
-        let box = CGRect(origin: .zero, size: geo.size)
-        var gap = Gap()
-        for r in geo.reservedRegions(kind: .occlusion) where r.isActive {
-            let f = r.frame
-            guard f.width > 0, f.insetBy(dx: -4, dy: -4).intersects(box) else { continue }
-            if f.midX > box.midX { gap.right = max(gap.right, box.maxX - f.minX + 8) } else { gap.left = max(gap.left, f.maxX - box.minX + 8) }
-        }
-        return gap
+        // iOS 27.1 reservedRegions stubbed out so Xcode 26 can build (non-foldable phones unaffected)
+        return Gap()
     }
 }
