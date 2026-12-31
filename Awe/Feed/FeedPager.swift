@@ -90,6 +90,7 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
     private var gaveUp = false
     private var waiting: Task<Void, Never>?
     private var liveSkip: Task<Void, Never>?
+    private let nowPlaying = NowPlaying()
     private(set) var isActive: Bool
 
     init(model: FeedModel, isFront: Bool, scene: ScenePhase) {
@@ -113,8 +114,8 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
         isFront = front
         scene = now
         model.pool.backgroundPlay = true
-        if now != .active, front, !isClean { model.pool.setAway(true) } // inactive 就接管声音，等 background 时播放器已被系统暂停、接不回来
-        if now == .active { model.pool.setAway(false); waiting?.cancel(); gaveUp = false; if pip.isOpen { model.pool.matchPlayer(); pip.comeBack() } }
+        if now != .active, front, !isClean { model.pool.setAway(true); nowPlaying.bindFeed(model) { [weak self] by in self?.backgroundStep(by) } } // inactive 就接管声音，等 background 时播放器已被系统暂停、接不回来
+        if now == .active { nowPlaying.unbind(); model.pool.setAway(false); waiting?.cancel(); gaveUp = false; if pip.isOpen { model.pool.matchPlayer(); pip.comeBack() } }
         if now == .background, was != .background, isClean, front {
             // 系统设置里关了自动小窗就不会开，这时要停下来，不能只剩声音在后台放
             waiting = Task { [weak self] in
@@ -256,6 +257,14 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
         let next = model.index + 1
         guard model.posts.indices.contains(next) else { if model.hasMore { Task { await model.loadMore() } }; return false }
         return step(1)
+    }
+
+    /// 后台用原生控制器切条：跳过图集/直播，直接换当前条（列表回来时再对齐）
+    private func backgroundStep(_ by: Int) {
+        var i = model.index + by
+        while model.posts.indices.contains(i), model.posts[i].isGallery || model.posts[i].live != nil { i += by }
+        guard model.posts.indices.contains(i) else { if by > 0, model.hasMore { Task { await model.loadMore() } }; return }
+        model.advancePiP(to: i)
     }
 
     /// 小窗里当前这条放完：找下一条能播的视频（跳过图集、直播），在同一个播放器里换上
