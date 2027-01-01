@@ -17,9 +17,9 @@ struct Composer: View {
     /// 选好图片，已转成 JPEG
     var onPhoto: ((Data) -> Void)?
     /// 选好视频（mp4 数据），给了就允许在相册里选视频
-    var onVideo: ((Data) -> Void)?
+    var onVideo: ((Data, Data?) -> Void)?
     /// 录好的语音（m4a 数据），给了就显示麦克风按钮，按住录、松开发
-    var onVoice: ((Data) -> Void)?
+    var onVoice: ((Data, Double) -> Void)?
     /// 能不能 @ 人：按 @ 键或自己打 @，列出关注的人
     var mentions = false
     /// 关注的人拿不到时，拿这些人顶上（评论区里说过话的）
@@ -38,11 +38,27 @@ struct Composer: View {
     @State private var recorder: AVAudioRecorder?
     @State private var recordURL: URL?
     @State private var recording = false
+    @State private var recordStart: Date?
+    @State private var cancelRecord = false
 
     private var canSend: Bool { attachment != nil || !draft.trimmed.isEmpty }
 
     var body: some View {
         VStack(spacing: 8) {
+            if recording {
+                HStack(spacing: 12) {
+                    Circle().fill(.red).frame(width: 10, height: 10)
+                    TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                        Text(String(format: "%.1f″", recordStart.map { Date.now.timeIntervalSince($0) } ?? 0))
+                            .font(.headline.monospacedDigit())
+                    }
+                    Text(cancelRecord ? "松开取消" : "松开发送 · 上滑取消")
+                        .foregroundStyle(cancelRecord ? .red : .secondary)
+                }
+                .padding(.horizontal, 18).padding(.vertical, 12)
+                .glassEffect(.regular, in: .capsule)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if draft.mention != nil, mentions, friends == nil || !suggested.isEmpty { people.transition(.move(edge: .bottom).combined(with: .opacity)) }
             if let attachment, let image = UIImage(data: attachment) {
                 Image(uiImage: image).resizable().scaledToFill()
@@ -84,7 +100,7 @@ struct Composer: View {
                             .frame(width: 44, height: 44).contentShape(.circle)
                             .glassEffect(.regular, in: .circle)
                             .gesture(DragGesture(minimumDistance: 0)
-                                .onChanged { _ in if !recording { startRecording() } }
+                                .onChanged { v in if !recording { startRecording() }; cancelRecord = v.translation.height < -60 }
                                 .onEnded { _ in stopRecording() })
                             .accessibilityLabel("按住说话")
                     }
@@ -118,7 +134,12 @@ struct Composer: View {
             Task {
                 if onVideo != nil, item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
                     if let movie = try? await item.loadTransferable(type: PickedMovie.self),
-                       let data = try? Data(contentsOf: movie.url) { onVideo?(data) }
+                       let data = try? Data(contentsOf: movie.url) {
+                        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: movie.url))
+                        gen.appliesPreferredTrackTransform = true
+                        let cover = (try? await gen.image(at: .zero).image).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }
+                        onVideo?(data, cover)
+                    }
                     return
                 }
                 guard let raw = try? await item.loadTransferable(type: Data.self) else { return }
@@ -170,6 +191,7 @@ struct Composer: View {
                     recorder = try AVAudioRecorder(url: url, settings: settings)
                     recordURL = url
                     recording = recorder?.record() == true
+                    recordStart = .now; cancelRecord = false
                 } catch { recording = false }
             }
         }
@@ -182,8 +204,8 @@ struct Composer: View {
         recorder?.stop()
         recorder = nil
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        guard duration >= 0.5, let url = recordURL, let data = try? Data(contentsOf: url) else { return }
-        onVoice?(data)
+        guard !cancelRecord, duration >= 0.5, let url = recordURL, let data = try? Data(contentsOf: url) else { return }
+        onVoice?(data, duration)
     }
 
     private func toggleEmoticons() {
