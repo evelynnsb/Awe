@@ -103,7 +103,7 @@ enum NearbyFeed {
     static func posts(city: String) async throws -> [DYAweme] {
         let rounds = await MainActor.run { round += 2; return (round - 1)...round }
         return try await AppFeed.batches(rounds) { r in
-            let (data, _) = try await AppFeed.get("/aweme/v1/nearby/feed/", round: r, ["city": city, "feed_style": "0"])
+            let (data, _) = try await AppFeed.get("/aweme/v1/nearby/feed/", round: r, ["city": city, "feed_style": "0"], agent: "Aweme 41.6.0 rv:416000 (iPhone; iOS 26.0; zh_CN) Cronet")
             // 字段和网页接口一样，用同一段脚本整理。直播和广告不要
             let body = """
             const list = (parse(raw) || {}).aweme_list || [];
