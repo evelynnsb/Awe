@@ -17,6 +17,7 @@ final class FeedModel: Hashable {
         didSet { if oldValue != index { commentCache = nil } }
     }
     var current: Post? { posts.indices.contains(index) ? posts[index] : nil }
+    func jump(to i: Int) { if posts.indices.contains(i) { index = i; onChange?(false) } }
 
     @ObservationIgnored let pool = PlayerPool()
     @ObservationIgnored private let fetch: (String?) async throws -> ([Post], String?)

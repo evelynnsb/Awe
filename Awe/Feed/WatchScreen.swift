@@ -234,6 +234,27 @@ struct WatchScreen: View {
                   .padding(.horizontal, 14)
                   .padding(.top, safe.top + 2)
                   .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                  if router.stream == .followLive, !model.posts.isEmpty {
+                      ScrollView(.horizontal) {
+                          HStack(spacing: 14) {
+                              ForEach(Array(model.posts.enumerated()), id: \.element.id) { i, p in
+                                  Button { model.jump(to: i) } label: {
+                                      VStack(spacing: 3) {
+                                          Avatar(url: p.author.avatar, size: 40)
+                                              .overlay(Circle().strokeBorder(model.current?.id == p.id ? Color.red : .white.opacity(0.7), lineWidth: 2))
+                                          Text(String(p.author.name.prefix(4))).font(.caption2).foregroundStyle(.white)
+                                              .shadow(color: .black.opacity(0.6), radius: 2).lineLimit(1)
+                                      }
+                                  }
+                                  .buttonStyle(.plain)
+                              }
+                          }
+                          .padding(.horizontal, 14)
+                      }
+                      .scrollIndicators(.hidden)
+                      .padding(.top, safe.top + 52)
+                      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                  }
               } else if isMain, !theater {
                   StreamFlash(stream: router.stream, isSwiping: isSwiping)
                       .position(x: (width - safe.trailing + safe.leading) / 2, y: press.barY)
