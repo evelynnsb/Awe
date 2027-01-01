@@ -65,7 +65,7 @@ public final class ImageStore: @unchecked Sendable {
     }
 
     /// 私信图片在服务器上是 AES-GCM 密文：前 12 字节 nonce，末 16 字节校验
-    static func decrypt(_ data: Data, _ hex: String) -> Data? {
+    public static func decrypt(_ data: Data, _ hex: String) -> Data? {
         let digits = Array(hex.utf8)
         guard digits.count % 2 == 0, data.count > 28 else { return nil }
         let bytes = stride(from: 0, to: digits.count, by: 2).compactMap { UInt8(String(decoding: digits[$0..<$0 + 2], as: UTF8.self), radix: 16) }
