@@ -478,6 +478,10 @@ public final class Chat {
         push("{}", type: Self.localImage) { await DYChatPage.send(file: data, name: "VID_\(Int(Date.now.timeIntervalSince1970)).mp4", mime: "video/mp4", conversation: $0, peer: $1) }
     }
 
+    public func send(voice data: Data) {
+        push("{}", type: Self.localImage) { await DYChatPage.send(file: data, name: "VOICE_\(Int(Date.now.timeIntervalSince1970)).m4a", mime: "audio/mp4", conversation: $0, peer: $1) }
+    }
+
     /// 本地占位图片的内容
     public func localImage(_ m: ChatMessage) -> Data? { images[m.id] ?? images[m.id.replacingOccurrences(of: "c:", with: "")] }
 
