@@ -69,9 +69,6 @@ struct ChatScreen: View {
             }, onVideo: { data, cover in
                 guard Features.sendingEnabled else { router.say(Features.sendingNote); return }
                 chat.send(video: data, cover: cover)
-            }, onVoice: { data, duration in
-                guard Features.sendingEnabled else { router.say(Features.sendingNote); return }
-                chat.send(voice: data, duration: duration)
             }) {
                 guard Features.sendingEnabled else { router.say(Features.sendingNote); return }
                 chat.send(draft.text)
