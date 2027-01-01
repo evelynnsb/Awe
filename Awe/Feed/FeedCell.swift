@@ -272,6 +272,8 @@ final class FeedCell: UICollectionViewCell {
         guard clear.width > 0, box.height > 0, a > 0 else { return box }
         func fit(_ b: CGSize) -> CGSize { a > b.width / b.height ? CGSize(width: b.width, height: b.width / a) : CGSize(width: b.height * a, height: b.height) }
         guard cropping else { return fit(clear) }
+        // 竖屏视频直接裁切铺满整屏（横屏仍完整显示）
+        if a < 1 { return box }
         let limit: CGFloat = 1 / 0.9
         for b in [box, clear] {
             let s = fit(b)
