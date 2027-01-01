@@ -351,7 +351,7 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
         model.settled()
         // 刷到直播：10 秒没点进直播间就自动跳过
         liveSkip?.cancel()
-        if let cur = model.current, cur.live != nil, isFront, scene == .active {
+        if LiveSkip.on, let cur = model.current, cur.live != nil, isFront, scene == .active {
             let id = cur.id
             liveSkip = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(10))
@@ -382,5 +382,14 @@ enum AutoPlay {
     static var on: Bool {
         get { UserDefaults.standard.bool(forKey: "play.autonext") }
         set { UserDefaults.standard.set(newValue, forKey: "play.autonext") }
+    }
+}
+
+
+/// 直播10秒自动跳过：设置里的开关，默认开
+enum LiveSkip {
+    static var on: Bool {
+        get { UserDefaults.standard.object(forKey: "play.liveskip") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "play.liveskip") }
     }
 }
