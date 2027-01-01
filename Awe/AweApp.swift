@@ -66,6 +66,7 @@ final class Router {
     let following = FeedModel.following(.shared)
     let nearby = FeedModel.nearby(.shared)
     let live = FeedModel.live(.shared)
+    let followLive = FeedModel.followLive(.shared)
     var stream = StreamOrder.shared.first
     /// 搜索页的词和笔记，进进出出都留着，要换由用户点
     var guesses: [Guess] = []
@@ -83,6 +84,7 @@ final class Router {
         case .following: following
         case .nearby: nearby
         case .live: live
+        case .followLive: followLive
         }
     }
     var path: [Route] { didSet { if oldValue.first == .feed, path.isEmpty { lastStream = stream } } }
