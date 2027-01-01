@@ -11,6 +11,7 @@ struct SettingsScreen: View {
     @State private var cache: Int?
     @AppStorage(Appearance.key) private var appearance = 0
     @AppStorage("play.autonext") private var autoNext = false
+    @AppStorage("play.liveskip") private var liveSkip = true
 
     var body: some View {
         Form {
@@ -19,6 +20,7 @@ struct SettingsScreen: View {
                     Picker("外观", selection: $appearance) { ForEach(Appearance.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) } }
                     NavigationLink("频道") { StreamSettings().page(.grouped) }
                     Toggle("自动连播", isOn: $autoNext).tint(.green)
+                    Toggle("直播10秒自动跳过", isOn: $liveSkip).tint(.green)
                     Toggle("隐藏消息未读角标", isOn: Bindable(router).hidesBadge).tint(.green)
                 }
                 Section {
