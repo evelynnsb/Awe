@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import AweCore
+import CoreTransferable
 import PhotosUI
+import UniformTypeIdentifiers
 import SwiftUI
 
 /// 评论和私信共用的输入条：图片、文字、表情、发送
@@ -13,6 +15,8 @@ struct Composer: View {
     var removeAttachment: () -> Void = {}
     /// 选好图片，已转成 JPEG
     var onPhoto: ((Data) -> Void)?
+    /// 选好视频（mp4 数据），给了就允许在相册里选视频
+    var onVideo: ((Data) -> Void)?
     /// 能不能 @ 人：按 @ 键或自己打 @，列出关注的人
     var mentions = false
     /// 关注的人拿不到时，拿这些人顶上（评论区里说过话的）
@@ -90,11 +94,16 @@ struct Composer: View {
         .animation(.smooth(duration: 0.22), value: suggested.map(\.id))
         .task(id: draft.mention != nil) { if mentions, draft.mention != nil, friends?.isEmpty != false { friends = await AweClient.shared.friends() } }
         .onChange(of: draft.isFocused) { _, on in if on { showsEmoticons = false } }
-        .photosPicker(isPresented: $picking, selection: $picked, matching: .images)
+        .photosPicker(isPresented: $picking, selection: $picked, matching: onVideo != nil ? .any(of: [.images, .videos]) : .images)
         .onChange(of: picked) { _, item in
             guard let item else { return }
             picked = nil
             Task {
+                if onVideo != nil, item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
+                    if let movie = try? await item.loadTransferable(type: PickedMovie.self),
+                       let data = try? Data(contentsOf: movie.url) { onVideo?(data) }
+                    return
+                }
                 guard let raw = try? await item.loadTransferable(type: Data.self) else { return }
                 let data = await Task.detached { ImageStore.jpeg(raw) }.value
                 if let data { onPhoto?(data) }
@@ -175,5 +184,20 @@ private struct EmoticonImage: View {
     var body: some View {
         Group { if let i = image ?? ImageStore.shared.cached(url, pixels: 96) { Image(uiImage: i).resizable().scaledToFit() } else { Color.clear } }
             .task(id: url) { image = await ImageStore.shared.image(url, pixels: 96) }
+    }
+}
+
+
+/// 相册里选的视频文件
+private struct PickedMovie: Transferable {
+    let url: URL
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(contentType: .movie) { movie in
+            SentTransferredFile(movie.url)
+        } importing: { received in
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+            try FileManager.default.copyItem(at: received.file, to: copy)
+            return PickedMovie(url: copy)
+        }
     }
 }
