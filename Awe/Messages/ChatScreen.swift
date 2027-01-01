@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import AVFoundation
+import AVKit
 import AweCore
 import SwiftUI
 
@@ -7,6 +9,11 @@ struct ChatScreen: View {
     @State private var chat: Chat
     @State private var draft = Draft()
     @State private var picture: Picture?
+    @State private var clipURL: URL?
+    @State private var voicePlayer: AVAudioPlayer?
+    @State private var playingVoice: String?
+    @State private var voiceProgress: Double = 0
+    @State private var voiceTimer: Timer?
     @Environment(AweClient.self) private var client
     @Environment(Router.self) private var router
     @State private var tries = 0
@@ -82,6 +89,9 @@ struct ChatScreen: View {
         .onChange(of: draft.isFocused) { _, on in if on { chat.composeBegan() } }
         .task(id: "\(tries)|\(client.generation)") { await chat.run() }
         .fullScreenCover(item: $picture) { PictureViewer(url: $0.url, key: $0.key, data: $0.data) }
+        .fullScreenCover(isPresented: Binding(get: { clipURL != nil }, set: { if !$0 { clipURL = nil } })) {
+            if let clipURL { ClipPlayer(url: clipURL) { self.clipURL = nil } }
+        }
     }
 
     @ViewBuilder private func row(_ m: ChatMessage, showsSender: Bool, leads: Bool) -> some View {
@@ -151,6 +161,49 @@ struct ChatScreen: View {
                 .frame(width: w, height: h).clipShape(.rect(cornerRadius: 20)).contentShape(.rect(cornerRadius: 20))
             }
             .buttonStyle(.plain)
+        case .clip(let url, let cover, let aspect, let duration, let key):
+            let w: CGFloat = aspect > 1 ? 230 : 180
+            Button { Task { clipURL = await Self.localFile(url, key: key, ext: "mp4") } } label: {
+                RemoteImage(url: cover, pixels: 700)
+                    .frame(width: w, height: min(w / min(max(aspect, 0.4), 2), 320))
+                    .overlay {
+                        Image(systemName: "play.circle.fill").font(.system(size: 44)).foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.4), radius: 6)
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if duration > 0 { Text(Self.clock(duration)).font(.caption2).foregroundStyle(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 2).background(.black.opacity(0.45), in: .capsule).padding(8) }
+                    }
+                    .clipShape(.rect(cornerRadius: 20))
+            }
+            .buttonStyle(.plain)
+        case .voice(let url, let key, let duration, let text):
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Button { Task { await toggleVoice(m.id, url: url, key: key) } } label: {
+                        Image(systemName: playingVoice == m.id ? "pause.circle.fill" : "play.circle.fill").font(.title2)
+                    }
+                    .buttonStyle(.plain)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill((m.isMine ? Color.page : Color.primary).opacity(0.25))
+                            Capsule().fill(m.isMine ? Color.page : Color.primary)
+                                .frame(width: geo.size.width * (playingVoice == m.id ? voiceProgress : 0))
+                        }
+                        .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                            let f = min(max(v.location.x / geo.size.width, 0), 1)
+                            Task { await seekVoice(m.id, url: url, key: key, fraction: f) }
+                        })
+                    }
+                    .frame(height: 6)
+                    Text(duration > 0 ? "\(Int(duration.rounded()))″" : "语音").font(.body)
+                }
+                .foregroundStyle(m.isMine ? .page : .primary)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .frame(width: 240)
+                .background(m.isMine ? .ink : .primary.opacity(0.08), in: .rect(cornerRadius: 20, style: .continuous))
+                if !text.isEmpty { Text(text).font(.footnote).foregroundStyle(.secondary).padding(.leading, 6) }
+            }
         case .post(let id, let cover, let title, let author, let aspect):
             let w: CGFloat = aspect > 1 ? 230 : 160
             Button { if !id.isEmpty { router.open(.post(id)) } } label: {
@@ -166,6 +219,53 @@ struct ChatScreen: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(author)的作品：\(title)")
         }
+    }
+
+    private static func clock(_ d: Double) -> String { String(format: "%d:%02d", Int(d) / 60, Int(d) % 60) }
+
+    /// 下载私信媒体（可能加密）到临时文件再播
+    private static func localFile(_ url: URL?, key: String, ext: String) async -> URL? {
+        guard let url else { return nil }
+        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+        let plain = key.isEmpty ? data : (ImageStore.decrypt(data, key) ?? data)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + ext)
+        try? plain.write(to: file)
+        return file
+    }
+
+    private func toggleVoice(_ id: String, url: URL?, key: String) async {
+        if playingVoice == id {
+            if voicePlayer?.isPlaying == true { voicePlayer?.pause() } else { voicePlayer?.play() }
+            return
+        }
+        guard await loadVoice(id, url: url, key: key) else { return }
+        voicePlayer?.play()
+    }
+
+    private func loadVoice(_ id: String, url: URL?, key: String) async -> Bool {
+        guard let file = await Self.localFile(url, key: key, ext: "m4a") else { return false }
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        voicePlayer = try? AVAudioPlayer(contentsOf: file)
+        playingVoice = id
+        voiceProgress = 0
+        voiceTimer?.invalidate()
+        voiceTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
+            Task { @MainActor in
+                guard let p = voicePlayer, p.duration > 0 else { return }
+                voiceProgress = p.currentTime / p.duration
+                if !p.isPlaying, p.currentTime >= p.duration - 0.1 { playingVoice = nil; voiceProgress = 0; voiceTimer?.invalidate() }
+            }
+        }
+        return voicePlayer != nil
+    }
+
+    private func seekVoice(_ id: String, url: URL?, key: String, fraction: Double) async {
+        if playingVoice != id { guard await loadVoice(id, url: url, key: key) else { return } }
+        guard let p = voicePlayer else { return }
+        p.currentTime = fraction * p.duration
+        voiceProgress = fraction
+        if !p.isPlaying { p.play() }
     }
 
     private func words(_ t: String, _ mine: Bool) -> some View {
@@ -190,4 +290,58 @@ extension Date {
         let day = "\(d.month ?? 1)月\(d.day ?? 1)日 \(time)"
         return d.year == c.component(.year, from: .now) ? day : "\(d.year ?? 0)年\(day)"
     }
+}
+
+
+/// 私信视频全屏播放：可暂停、拖进度
+private struct ClipPlayer: View {
+    let url: URL
+    let close: () -> Void
+    @State private var player: AVPlayer?
+    @State private var playing = true
+    @State private var progress: Double = 0
+    @State private var total: Double = 0
+    @State private var observer: Any?
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black.ignoresSafeArea()
+            if let player { VideoPlayer(player: player).ignoresSafeArea() }
+            Button { close() } label: {
+                Image(systemName: "xmark.circle.fill").font(.title).foregroundStyle(.white.opacity(0.85))
+            }
+            .padding(.top, 54).padding(.leading, 16)
+            VStack {
+                Spacer()
+                HStack(spacing: 12) {
+                    Button {
+                        if playing { player?.pause() } else { player?.play() }
+                        playing.toggle()
+                    } label: {
+                        Image(systemName: playing ? "pause.fill" : "play.fill").font(.title3).foregroundStyle(.white)
+                    }
+                    Text(clock(progress * total)).font(.caption).foregroundStyle(.white).monospacedDigit()
+                    Slider(value: Binding(get: { progress }, set: { v in
+                        progress = v
+                        if total > 0 { player?.seek(to: CMTime(seconds: v * total, preferredTimescale: 600)) }
+                    }), in: 0...1).tint(.white)
+                    Text(clock(total)).font(.caption).foregroundStyle(.white).monospacedDigit()
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(.black.opacity(0.45), in: .rect(cornerRadius: 18))
+                .padding(.horizontal, 12).padding(.bottom, 28)
+            }
+        }
+        .onAppear {
+            let p = AVPlayer(url: url); player = p; p.play()
+            observer = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { t in
+                Task { @MainActor in
+                    if let d = p.currentItem?.duration.seconds, d.isFinite, d > 0 { total = d; progress = t.seconds / d }
+                }
+            }
+        }
+        .onDisappear { player?.pause(); if let observer { player?.removeTimeObserver(observer) } }
+    }
+
+    private func clock(_ d: Double) -> String { String(format: "%d:%02d", Int(d) / 60, Int(d) % 60) }
 }
