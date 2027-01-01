@@ -162,7 +162,7 @@ struct DYIMMessage: Equatable, Identifiable {
         case image(url: URL?, width: Int, height: Int, skey: String)
         case video(itemID: String, cover: URL?, title: String, author: String, width: Int, height: Int)
         /// 私信里直接发的相册视频
-        case clip(url: URL?, cover: URL?, width: Int, height: Int, duration: Double, skey: String)
+        case clip(urls: [URL], keys: [String], cover: URL?, width: Int, height: Int, duration: Double)
         /// 语音消息
         case voice(url: URL?, skey: String, duration: Double, text: String)
         case recalled
@@ -191,11 +191,18 @@ struct DYIMMessage: Equatable, Identifiable {
         }
         func seconds(_ v: Double) -> Double { v > 1000 ? v / 1000 : v }
         if o["video"] != nil {
-            let (v, k) = dictURL("video")
+            var urls: [URL] = [], keys: [String] = []
+            for field in ["video", "poster", "inline_pic"] {
+                let d = o[field] as? [String: Any] ?? [:]
+                for listKey in ["origin_url_list", "url_list", "large_url_list", "medium_url_list"] {
+                    for u in (d[listKey] as? [String] ?? []) { if let url = URL(string: u), !urls.contains(url) { urls.append(url) } }
+                }
+                if let k = d["skey"] as? String, !k.isEmpty, !keys.contains(k) { keys.append(k) }
+            }
             let (cover, _) = dictURL("poster")
             let (pic, _) = dictURL("inline_pic")
-            return .clip(url: v, cover: cover ?? pic, width: int("width"), height: int("height"),
-                         duration: seconds((o["duration"] as? NSNumber)?.doubleValue ?? 0), skey: k)
+            return .clip(urls: urls, keys: keys, cover: cover ?? pic, width: int("width"), height: int("height"),
+                         duration: seconds((o["duration"] as? NSNumber)?.doubleValue ?? 0))
         }
         if o["resource_url"] != nil, o["voice_wave"] != nil {
             let (v, k) = dictURL("resource_url")
