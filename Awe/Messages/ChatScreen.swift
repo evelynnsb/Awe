@@ -66,12 +66,12 @@ struct ChatScreen: View {
             Composer(placeholder: "发消息", draft: draft, onPhoto: { data in
                 guard Features.sendingEnabled else { router.say(Features.sendingNote); return }
                 chat.send(image: data)
-            }, onVideo: { data in
+            }, onVideo: { data, cover in
                 guard Features.sendingEnabled else { router.say(Features.sendingNote); return }
-                chat.send(video: data)
-            }, onVoice: { data in
+                chat.send(video: data, cover: cover)
+            }, onVoice: { data, duration in
                 guard Features.sendingEnabled else { router.say(Features.sendingNote); return }
-                chat.send(voice: data)
+                chat.send(voice: data, duration: duration)
             }) {
                 guard Features.sendingEnabled else { router.say(Features.sendingNote); return }
                 chat.send(draft.text)
@@ -170,7 +170,10 @@ struct ChatScreen: View {
         case .clip(let urls, let keys, let cover, let aspect, let duration):
             let w: CGFloat = aspect > 1 ? 230 : 180
             Button { Task { clipURL = await Self.localVideo(urls, keys: keys) } } label: {
-                RemoteImage(url: cover, pixels: 700)
+                Group {
+                    if let mine = chat.localImage(m), let i = UIImage(data: mine) { Image(uiImage: i).resizable().scaledToFill() }
+                    else { RemoteImage(url: cover, pixels: 700, key: keys.first ?? "") }
+                }
                     .frame(width: w, height: min(w / min(max(aspect, 0.4), 2), 320))
                     .overlay {
                         Image(systemName: "play.circle.fill").font(.system(size: 44)).foregroundStyle(.white)
@@ -186,7 +189,8 @@ struct ChatScreen: View {
         case .voice(let url, let key, let duration, let text):
             // 小胶囊：宽按时长在屏幕 20%~45% 之间，我蓝底白图形，对方灰底黑图形
             let screenW = UIScreen.main.bounds.width
-            let frac = min(max(0.20 + duration / 60 * 0.25, 0.20), 0.45)
+            let steps = min(max(Int(duration / 5), 0), 12)
+            let frac = 0.40 + Double(steps) / 12 * 0.30
             let width = screenW * frac
             let bars = max(Int((width - 96) / 6), 4)
             let heights: [CGFloat] = [7, 13, 18, 10, 15, 20, 11, 16, 8, 14, 19, 10, 15, 8, 13, 18, 9, 14, 20, 12, 17, 8, 13, 18, 10, 15, 11, 16]
