@@ -68,6 +68,7 @@ struct WallScreen: View {
                 // 划到这里才问位置
                 .task(id: router.stream) { if router.stream == .nearby { await Locator.shared.locateIfNeeded() } }
         case .live: LiveGrid(isFront: router.stream == .live && router.path.isEmpty)
+        case .followLive: Wall(model: router.followLive, zoom: zoom)
         }
     }
 }
