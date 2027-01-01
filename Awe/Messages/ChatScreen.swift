@@ -184,23 +184,25 @@ struct ChatScreen: View {
             }
             .buttonStyle(.plain)
         case .voice(let url, let key, let duration, let text):
-            // iMessage 式：蓝气泡（对方浅灰），白播放钮 + 波形条，条长随秒数，播过的条变实色
-            let bars = min(max(Int(duration) + 4, 6), 28)
-            let heights: [CGFloat] = [10, 18, 26, 14, 22, 30, 16, 24, 12, 20, 28, 15, 23, 11, 19, 27, 13, 21, 29, 17, 25, 12, 20, 26, 14, 22, 16, 24]
+            // 小胶囊：宽按时长在屏幕 20%~45% 之间，我蓝底白图形，对方灰底黑图形
+            let screenW = UIScreen.main.bounds.width
+            let frac = min(max(0.20 + duration / 60 * 0.25, 0.20), 0.45)
+            let width = screenW * frac
+            let bars = max(Int((width - 96) / 6), 4)
+            let heights: [CGFloat] = [7, 13, 18, 10, 15, 20, 11, 16, 8, 14, 19, 10, 15, 8, 13, 18, 9, 14, 20, 12, 17, 8, 13, 18, 10, 15, 11, 16]
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 10) {
+                HStack(spacing: 7) {
                     Button { Task { await toggleVoice(m.id, url: url, key: key) } } label: {
                         Image(systemName: playingVoice == m.id && voicePlayer?.isPlaying == true ? "pause.circle.fill" : "play.circle.fill")
-                            .font(.system(size: 34))
-                            .foregroundStyle(m.isMine ? .white : .blue)
-                            .background(Circle().fill(m.isMine ? .blue : .white).padding(3))
+                            .font(.system(size: 24))
+                            .foregroundStyle(m.isMine ? .white : .black)
                     }
                     .buttonStyle(.plain)
                     HStack(alignment: .center, spacing: 3) {
                         ForEach(0..<bars, id: \.self) { i in
                             Capsule()
-                                .fill((m.isMine ? Color.white : Color.primary)
-                                    .opacity(playingVoice == m.id && Double(i) / Double(bars) <= voiceProgress ? 1 : 0.45))
+                                .fill((m.isMine ? Color.white : Color.black)
+                                    .opacity(playingVoice == m.id && Double(i) / Double(bars) <= voiceProgress ? 1 : 0.4))
                                 .frame(width: 3, height: heights[i % heights.count])
                         }
                     }
@@ -210,11 +212,13 @@ struct ChatScreen: View {
                         let f = min(max(v.location.x / w, 0), 1)
                         Task { await seekVoice(m.id, url: url, key: key, fraction: f) }
                     })
-                    Text(duration > 0 ? "\(Int(duration.rounded()))″" : "").font(.body)
-                        .foregroundStyle(m.isMine ? .white : .primary)
+                    Spacer(minLength: 0)
+                    Text(duration > 0 ? "\(Int(duration.rounded()))\u2033" : "").font(.footnote)
+                        .foregroundStyle(m.isMine ? .white : .black)
                 }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(m.isMine ? Color.blue : Color.primary.opacity(0.08), in: .rect(cornerRadius: 22, style: .continuous))
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .frame(width: width)
+                .background(m.isMine ? Color.blue : Color.primary.opacity(0.1), in: .capsule)
                 if !text.isEmpty { Text(text).font(.footnote).foregroundStyle(.secondary).padding(.leading, 6) }
             }
         case .post(let id, let cover, let title, let author, let aspect):
