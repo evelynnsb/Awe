@@ -345,13 +345,30 @@ public final class AweClient {
     public func livePosts(reset: Bool) async throws -> [Post] {
         try await wrap {
             await DYGuest.ensure()
-            return try await self.bridge.fetchLive(reset: reset).filter { !$0.isAudioOnly && !$0.liveStreams.isEmpty }.map { r in
-                Post(DYAweme(id: "live_\(r.id)", desc: r.title, width: r.portrait ? 1080 : 1920, height: r.portrait ? 1920 : 1080, duration: 0, play: nil, cover: r.cover, images: [],
+            return try await self.bridge.fetchLive(reset: reset).filter { !$0.isAudioOnly && !$0.liveStreams.isEmpty }.map(Self.livePost)
+        }
+    }
+
+    private static func livePost(_ r: DYLiveRoom) -> Post {
+        Post(DYAweme(id: "live_\(r.id)", desc: r.title, width: r.portrait ? 1080 : 1920, height: r.portrait ? 1920 : 1080, duration: 0, play: nil, cover: r.cover, images: [],
                              author: .init(name: r.owner, avatar: r.avatar, secUid: r.ownerSec, uid: r.ownerUID, follow: r.ownerFollow),
                              stats: .init(digg: 0, comment: 0, collect: 0, share: 0), music: "", isCollect: nil, awemeType: 101,
                              live: .init(roomID: r.id, webRid: r.webRid, title: r.title, owner: r.owner, avatar: r.avatar, cover: r.cover, viewers: r.viewers,
                                          hls: r.hls, flv: r.flv ?? [:], portrait: r.portrait, def: r.def, ownerSec: r.ownerSec, ownerUID: r.ownerUID, ownerFollow: r.ownerFollow)))
+    }
+
+    /// 关注的人正在直播，排成一条流来刷（逐个取播放地址，取不到的跳过）
+    public func followedLivePosts() async throws -> [Post] {
+        guard session == .signedIn else { return [] }
+        return try await wrap {
+            let rooms = (try? await self.bridge.fetchFollowLive()) ?? []
+            var out: [Post] = []
+            for room in rooms.prefix(30) {
+                let r = await self.bridge.resolveFollowRoom(webRid: room.webRid)
+                guard let full = r.items.first, !full.liveStreams.isEmpty else { continue }
+                out.append(Self.livePost(full))
             }
+            return out
         }
     }
 
