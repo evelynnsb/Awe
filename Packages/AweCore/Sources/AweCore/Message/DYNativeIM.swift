@@ -170,6 +170,9 @@ struct DYIMMessage: Equatable, Identifiable {
         case unsupported(Int, keys: String = "")
     }
     var body: Body {
+        if type == -7 { return .image(url: nil, width: 3, height: 4, skey: "") }
+        if type == -8 { return .clip(urls: [], keys: [], cover: nil, width: 9, height: 16, duration: 0) }
+        if type == -9 { return .voice(url: nil, skey: "", duration: (json["duration"] as? NSNumber)?.doubleValue ?? 0, text: "") }
         let o = json
         let awe = (o["aweType"] as? NSNumber)?.intValue ?? 0
         func url(_ key: String) -> URL? {
@@ -199,7 +202,8 @@ struct DYIMMessage: Equatable, Identifiable {
                 }
                 if let k = d["skey"] as? String, !k.isEmpty, !keys.contains(k) { keys.append(k) }
             }
-            let (cover, _) = dictURL("poster")
+            let (cover, coverKey) = dictURL("poster")
+            if !coverKey.isEmpty { keys.removeAll { $0 == coverKey }; keys.insert(coverKey, at: 0) }
             let (pic, _) = dictURL("inline_pic")
             return .clip(urls: urls, keys: keys, cover: cover ?? pic, width: int("width"), height: int("height"),
                          duration: seconds((o["duration"] as? NSNumber)?.doubleValue ?? 0))
@@ -208,6 +212,9 @@ struct DYIMMessage: Equatable, Identifiable {
             let (v, k) = dictURL("resource_url")
             return .voice(url: v, skey: k, duration: seconds((o["duration"] as? NSNumber)?.doubleValue ?? 0),
                           text: o["ai_audio_text"] as? String ?? "")
+        }
+        if awe == 15001, (o["name"] as? String)?.hasPrefix("VOICE_") == true {
+            return .voice(url: (o["uri"] as? String).flatMap(URL.init(string:)), skey: o["skey"] as? String ?? "", duration: 0, text: "")
         }
         switch awe {
         case 500...599:
