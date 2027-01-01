@@ -38,14 +38,15 @@ targets:
           NSAllowsArbitraryLoads: true
         NSPhotoLibraryAddUsageDescription: 用于保存视频和图片
         NSLocationWhenInUseUsageDescription: 用于显示同城内容
+        NSMicrophoneUsageDescription: 用于发送语音消息
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.huami.awe
         PRODUCT_NAME: Awe
-        MARKETING_VERSION: "1.1.12"
-        CURRENT_PROJECT_VERSION: "14"
+        MARKETING_VERSION: "1.1.13"
+        CURRENT_PROJECT_VERSION: "15"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         DEVELOPMENT_TEAM: ""
