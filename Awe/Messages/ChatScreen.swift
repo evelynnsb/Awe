@@ -213,7 +213,7 @@ struct ChatScreen: View {
                         Task { await seekVoice(m.id, url: url, key: key, fraction: f) }
                     })
                     Spacer(minLength: 0)
-                    Text(duration > 0 ? "\(Int(duration.rounded()))\u2033" : "").font(.footnote)
+                    Text(duration > 0 ? "\(Int(duration.rounded()))″" : "").font(.footnote)
                         .foregroundStyle(m.isMine ? .white : .black)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 5)
