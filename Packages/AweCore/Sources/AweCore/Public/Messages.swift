@@ -292,7 +292,7 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
         case image(URL?, key: String, aspect: Double)
         case post(id: String, cover: URL?, title: String, author: String, aspect: Double)
         case system(String)
-        case unsupported
+        case unsupported(code: Int, keys: String)
     }
     public enum State: Equatable, Sendable { case sent, sending, failed, unconfirmed }
 
@@ -320,7 +320,7 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
         case .video(let id, let u, let t, let a, let w, let h): body = .post(id: id, cover: u, title: t, author: a, aspect: ratio(w, h, 9.0 / 16))
         case .recalled: body = .system("消息已撤回")
         case .system(let t): body = .system(t)
-        case .unsupported: body = .unsupported
+        case .unsupported(let c, let k): body = .unsupported(code: c, keys: k)
         }
     }
 }
