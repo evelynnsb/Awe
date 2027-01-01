@@ -43,10 +43,14 @@ enum DYChatPage {
     }
 
     static func send(image: Data, conversation id: String, peer: String?) async -> Outcome {
+        await send(file: image, name: "IMG_\(Int(Date.now.timeIntervalSince1970)).jpg", mime: "image/jpeg", conversation: id, peer: peer)
+    }
+
+    static func send(file: Data, name: String, mime: String, conversation id: String, peer: String?) async -> Outcome {
         await exclusive {
             await run(id: id, peer: peer) { web, key in
                 let r = try? await web.callAsyncJavaScript(DYWebScripts.sendImage, arguments: [
-                    "id": key, "b64": image.base64EncodedString(), "name": "IMG_\(Int(Date.now.timeIntervalSince1970)).jpg", "mime": "image/jpeg",
+                    "id": key, "b64": file.base64EncodedString(), "name": name, "mime": mime,
                 ], contentWorld: .page)
                 switch r as? String {
                 case "sent": return .submitted
