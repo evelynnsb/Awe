@@ -66,6 +66,9 @@ struct ChatScreen: View {
             Composer(placeholder: "发消息", draft: draft, onPhoto: { data in
                 guard Features.sendingEnabled else { router.say(Features.sendingNote); return }
                 chat.send(image: data)
+            }, onVideo: { data in
+                guard Features.sendingEnabled else { router.say(Features.sendingNote); return }
+                chat.send(video: data)
             }) {
                 guard Features.sendingEnabled else { router.say(Features.sendingNote); return }
                 chat.send(draft.text)
@@ -161,9 +164,9 @@ struct ChatScreen: View {
                 .frame(width: w, height: h).clipShape(.rect(cornerRadius: 20)).contentShape(.rect(cornerRadius: 20))
             }
             .buttonStyle(.plain)
-        case .clip(let url, let cover, let aspect, let duration, let key):
+        case .clip(let urls, let keys, let cover, let aspect, let duration):
             let w: CGFloat = aspect > 1 ? 230 : 180
-            Button { Task { clipURL = await Self.localFile(url, key: key, ext: "mp4") } } label: {
+            Button { Task { clipURL = await Self.localVideo(urls, keys: keys) } } label: {
                 RemoteImage(url: cover, pixels: 700)
                     .frame(width: w, height: min(w / min(max(aspect, 0.4), 2), 320))
                     .overlay {
@@ -178,30 +181,37 @@ struct ChatScreen: View {
             }
             .buttonStyle(.plain)
         case .voice(let url, let key, let duration, let text):
+            // iMessage 式：蓝气泡（对方浅灰），白播放钮 + 波形条，条长随秒数，播过的条变实色
+            let bars = min(max(Int(duration) + 4, 6), 28)
+            let heights: [CGFloat] = [10, 18, 26, 14, 22, 30, 16, 24, 12, 20, 28, 15, 23, 11, 19, 27, 13, 21, 29, 17, 25, 12, 20, 26, 14, 22, 16, 24]
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     Button { Task { await toggleVoice(m.id, url: url, key: key) } } label: {
-                        Image(systemName: playingVoice == m.id ? "pause.circle.fill" : "play.circle.fill").font(.title2)
+                        Image(systemName: playingVoice == m.id && voicePlayer?.isPlaying == true ? "pause.circle.fill" : "play.circle.fill")
+                            .font(.system(size: 34))
+                            .foregroundStyle(m.isMine ? .white : .blue)
+                            .background(Circle().fill(m.isMine ? .blue : .white).padding(3))
                     }
                     .buttonStyle(.plain)
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill((m.isMine ? Color.page : Color.primary).opacity(0.25))
-                            Capsule().fill(m.isMine ? Color.page : Color.primary)
-                                .frame(width: geo.size.width * (playingVoice == m.id ? voiceProgress : 0))
+                    HStack(alignment: .center, spacing: 3) {
+                        ForEach(0..<bars, id: \.self) { i in
+                            Capsule()
+                                .fill((m.isMine ? Color.white : Color.primary)
+                                    .opacity(playingVoice == m.id && Double(i) / Double(bars) <= voiceProgress ? 1 : 0.45))
+                                .frame(width: 3, height: heights[i % heights.count])
                         }
-                        .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                            let f = min(max(v.location.x / geo.size.width, 0), 1)
-                            Task { await seekVoice(m.id, url: url, key: key, fraction: f) }
-                        })
                     }
-                    .frame(height: 6)
-                    Text(duration > 0 ? "\(Int(duration.rounded()))″" : "语音").font(.body)
+                    .contentShape(.rect)
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                        let w = CGFloat(bars) * 6
+                        let f = min(max(v.location.x / w, 0), 1)
+                        Task { await seekVoice(m.id, url: url, key: key, fraction: f) }
+                    })
+                    Text(duration > 0 ? "\(Int(duration.rounded()))″" : "").font(.body)
+                        .foregroundStyle(m.isMine ? .white : .primary)
                 }
-                .foregroundStyle(m.isMine ? .page : .primary)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .frame(width: 240)
-                .background(m.isMine ? .ink : .primary.opacity(0.08), in: .rect(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(m.isMine ? Color.blue : Color.primary.opacity(0.08), in: .rect(cornerRadius: 22, style: .continuous))
                 if !text.isEmpty { Text(text).font(.footnote).foregroundStyle(.secondary).padding(.leading, 6) }
             }
         case .post(let id, let cover, let title, let author, let aspect):
@@ -222,6 +232,21 @@ struct ChatScreen: View {
     }
 
     private static func clock(_ d: Double) -> String { String(format: "%d:%02d", Int(d) / 60, Int(d) % 60) }
+
+    /// 视频地址和密钥都可能有多个，逐个试，认准 mp4 头
+    private static func localVideo(_ urls: [URL], keys: [String]) async -> URL? {
+        for url in urls {
+            guard let (data, _) = try? await URLSession.shared.data(from: url), data.count > 1000 else { continue }
+            var candidates = [data]
+            for k in keys { if let d = ImageStore.decrypt(data, k) { candidates.append(d) } }
+            for d in candidates where d.count > 8 && String(decoding: d[4..<8], as: UTF8.self) == "ftyp" {
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+                try? d.write(to: file)
+                return file
+            }
+        }
+        return nil
+    }
 
     /// 下载私信媒体（可能加密）到临时文件再播
     private static func localFile(_ url: URL?, key: String, ext: String) async -> URL? {
