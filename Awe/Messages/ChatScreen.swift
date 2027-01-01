@@ -137,7 +137,7 @@ struct ChatScreen: View {
     @ViewBuilder private func bubble(_ m: ChatMessage) -> some View {
         switch m.body {
         case .text(let t): words(t, m.isMine)
-        case .unsupported: words("暂不支持显示这条消息", m.isMine).opacity(0.6)
+        case .unsupported(let code, let keys): words("暂不支持显示这条消息（类型 \(code)）\n\(keys)", m.isMine).opacity(0.6)
         case .system: EmptyView()
         case .sticker(let url, let aspect):
             RemoteImage(url: url, pixels: 400).frame(width: 110 * min(aspect, 1.4), height: 110).clipShape(.rect(cornerRadius: 14))
