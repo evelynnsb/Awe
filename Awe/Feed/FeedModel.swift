@@ -115,6 +115,10 @@ final class FeedModel: Hashable {
         FeedModel { c in (try await client.livePosts(reset: c == nil), "more") }
     }
 
+    static func followLive(_ client: AweClient) -> FeedModel {
+        FeedModel { c in c == nil ? (try await client.followedLivePosts(), nil) : ([], nil) }
+    }
+
     static func nearby(_ client: AweClient) -> FeedModel {
         FeedModel { _ in
             guard let city = Locator.shared.city else { return ([], nil) }
