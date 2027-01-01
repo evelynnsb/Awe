@@ -163,7 +163,7 @@ struct DYIMMessage: Equatable, Identifiable {
         case video(itemID: String, cover: URL?, title: String, author: String, width: Int, height: Int)
         case recalled
         case system(String)
-        case unsupported(Int)
+        case unsupported(Int, keys: String = "")
     }
     var body: Body {
         let o = json
@@ -232,7 +232,7 @@ struct DYIMMessage: Equatable, Identifiable {
             if let d = (o["description"] as? String) ?? (o["push_detail"] as? String), !d.isEmpty { return .system(d) }
             if let t = o["text"] as? String, !t.isEmpty { return .text(t) }
             if let tip = (o["tips"] as? String) ?? (o["hint_content"] as? String), !tip.isEmpty { return .system(tip) }
-            return .unsupported(awe)
+            return .unsupported(awe, keys: o.keys.sorted().joined(separator: ","))
         }
     }
     /// 分享卡片里带的作者标识：作品被作者隐藏、详情拿不到时，仍可用它打开作者主页
