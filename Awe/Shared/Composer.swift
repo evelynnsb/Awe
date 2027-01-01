@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import AVFoundation
 import AweCore
 import CoreTransferable
 import PhotosUI
@@ -17,6 +18,8 @@ struct Composer: View {
     var onPhoto: ((Data) -> Void)?
     /// 选好视频（mp4 数据），给了就允许在相册里选视频
     var onVideo: ((Data) -> Void)?
+    /// 录好的语音（m4a 数据），给了就显示麦克风按钮，按住录、松开发
+    var onVoice: ((Data) -> Void)?
     /// 能不能 @ 人：按 @ 键或自己打 @，列出关注的人
     var mentions = false
     /// 关注的人拿不到时，拿这些人顶上（评论区里说过话的）
@@ -32,6 +35,9 @@ struct Composer: View {
     /// 空的是还没拉
     @State private var friends: [Author]?
     @State private var picked: PhotosPickerItem?
+    @State private var recorder: AVAudioRecorder?
+    @State private var recordURL: URL?
+    @State private var recording = false
 
     private var canSend: Bool { attachment != nil || !draft.trimmed.isEmpty }
 
@@ -71,6 +77,17 @@ struct Composer: View {
                     }
                     .frame(minHeight: 44)
                     .glassEffect(.regular, in: .rect(cornerRadius: 22))
+                    if onVoice != nil, !canSend {
+                        Image(systemName: recording ? "mic.fill" : "mic")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(recording ? .red : .primary)
+                            .frame(width: 44, height: 44).contentShape(.circle)
+                            .glassEffect(.regular, in: .circle)
+                            .gesture(DragGesture(minimumDistance: 0)
+                                .onChanged { _ in if !recording { startRecording() } }
+                                .onEnded { _ in stopRecording() })
+                            .accessibilityLabel("按住说话")
+                    }
                     if canSend {
                         Button(action: send) {
                             Group { if isSending { ProgressView() } else { Image(systemName: "arrow.up").fontWeight(.semibold).foregroundStyle(.page) } }
@@ -138,6 +155,35 @@ struct Composer: View {
         .clipShape(.rect(cornerRadius: 24))
         .background(.page.opacity(0.4), in: .rect(cornerRadius: 24))
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
+    }
+
+    private func startRecording() {
+        guard allows() else { return }
+        AVAudioApplication.requestRecordPermission { granted in
+            guard granted else { return }
+            DispatchQueue.main.async {
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+                let settings: [String: Any] = [AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1, AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue]
+                do {
+                    try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .default)
+                    try AVAudioSession.sharedInstance().setActive(true)
+                    recorder = try AVAudioRecorder(url: url, settings: settings)
+                    recordURL = url
+                    recording = recorder?.record() == true
+                } catch { recording = false }
+            }
+        }
+    }
+
+    private func stopRecording() {
+        guard recording else { return }
+        recording = false
+        let duration = recorder?.currentTime ?? 0
+        recorder?.stop()
+        recorder = nil
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        guard duration >= 0.5, let url = recordURL, let data = try? Data(contentsOf: url) else { return }
+        onVoice?(data)
     }
 
     private func toggleEmoticons() {
