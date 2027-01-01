@@ -2,7 +2,7 @@
 import AweCore
 import SwiftUI
 
-/// 弹幕按钮：标题左上方淡淡的一个「弹」，不抢画面，关掉时划一道。点开是开关、设置和发弹幕
+/// 弹幕按钮：标题左上方淡淡的一个「弹」，不抢画面，关掉时划一道。点一下发弹幕，长按是开关和设置
 struct DanmakuSwitch: View {
     /// 去写弹幕
     let write: () -> Void
@@ -10,7 +10,7 @@ struct DanmakuSwitch: View {
 
     var body: some View {
         let isOn = DanmakuSettings.shared.isOn
-        Button { showsOptions = true } label: {
+        Button { write() } label: {
             Text("弹").font(.system(size: 11, weight: .medium))
                 .frame(width: 21, height: 17)
                 .overlay { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(lineWidth: 1) }
@@ -21,6 +21,7 @@ struct DanmakuSwitch: View {
                 .frame(width: 44, height: 44, alignment: .leading).contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .onLongPressGesture { showsOptions = true }
         .animation(.smooth(duration: 0.2), value: isOn)
         .popover(isPresented: $showsOptions) { options }
         .accessibilityLabel("弹幕")
