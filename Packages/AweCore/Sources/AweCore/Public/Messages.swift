@@ -291,6 +291,8 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
         /// key：解密密钥，交给 ImageStore
         case image(URL?, key: String, aspect: Double)
         case post(id: String, cover: URL?, title: String, author: String, aspect: Double)
+        case clip(url: URL?, cover: URL?, aspect: Double, duration: Double, key: String)
+        case voice(url: URL?, key: String, duration: Double, text: String)
         case system(String)
         case unsupported(code: Int, keys: String)
     }
@@ -318,6 +320,8 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
         case .sticker(let u, let w, let h): body = .sticker(u, aspect: ratio(w, h, 1))
         case .image(let u, let w, let h, let k): body = .image(u, key: k, aspect: ratio(w, h, 0.75))
         case .video(let id, let u, let t, let a, let w, let h): body = .post(id: id, cover: u, title: t, author: a, aspect: ratio(w, h, 9.0 / 16))
+        case .clip(let u, let c, let w, let h, let d, let k): body = .clip(url: u, cover: c, aspect: ratio(w, h, 9.0 / 16), duration: d, key: k)
+        case .voice(let u, let k, let d, let t): body = .voice(url: u, key: k, duration: d, text: t)
         case .recalled: body = .system("消息已撤回")
         case .system(let t): body = .system(t)
         case .unsupported(let c, let k): body = .unsupported(code: c, keys: k)
