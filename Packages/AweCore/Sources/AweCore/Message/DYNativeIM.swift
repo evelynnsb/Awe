@@ -161,6 +161,10 @@ struct DYIMMessage: Equatable, Identifiable {
         /// 私信图片：服务端存的是 AES-256-GCM 加密文件，skey 为十六进制密钥（同官方 imageDecryptor）
         case image(url: URL?, width: Int, height: Int, skey: String)
         case video(itemID: String, cover: URL?, title: String, author: String, width: Int, height: Int)
+        /// 私信里直接发的相册视频
+        case clip(url: URL?, cover: URL?, width: Int, height: Int, duration: Double, skey: String)
+        /// 语音消息
+        case voice(url: URL?, skey: String, duration: Double, text: String)
         case recalled
         case system(String)
         case unsupported(Int, keys: String = "")
@@ -180,6 +184,24 @@ struct DYIMMessage: Equatable, Identifiable {
             return .system(t.isEmpty ? "[系统消息]" : t)
         }
         if type == 7 || awe == 700 || awe == 0, let t = o["text"] as? String { return .text(t) }
+        func dictURL(_ key: String) -> (URL?, String) {
+            let d = o[key] as? [String: Any] ?? [:]
+            let list = (d["origin_url_list"] as? [String]) ?? (d["url_list"] as? [String]) ?? (d["large_url_list"] as? [String]) ?? (d["medium_url_list"] as? [String]) ?? []
+            return (list.first.flatMap(URL.init(string:)), d["skey"] as? String ?? "")
+        }
+        func seconds(_ v: Double) -> Double { v > 1000 ? v / 1000 : v }
+        if o["video"] != nil {
+            let (v, k) = dictURL("video")
+            let (cover, _) = dictURL("poster")
+            let (pic, _) = dictURL("inline_pic")
+            return .clip(url: v, cover: cover ?? pic, width: int("width"), height: int("height"),
+                         duration: seconds((o["duration"] as? NSNumber)?.doubleValue ?? 0), skey: k)
+        }
+        if o["resource_url"] != nil, o["voice_wave"] != nil {
+            let (v, k) = dictURL("resource_url")
+            return .voice(url: v, skey: k, duration: seconds((o["duration"] as? NSNumber)?.doubleValue ?? 0),
+                          text: o["ai_audio_text"] as? String ?? "")
+        }
         switch awe {
         case 500...599:
             return .sticker(url: url("url"), width: int("width"), height: int("height"))
@@ -256,6 +278,8 @@ struct DYIMMessage: Equatable, Identifiable {
         case .video(_, _, let title, _, _, _): title.isEmpty ? "[视频]" : "[视频] " + title
         case .recalled: "[已撤回]"
         case .system(let t): t
+        case .clip: "[视频]"
+        case .voice: "[语音]"
         case .unsupported: "[消息]"
         }
     }
