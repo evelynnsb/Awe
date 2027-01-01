@@ -440,7 +440,7 @@ public final class Chat {
             let known = Set(raw.filter { $0.serverID > 0 }.map(\.serverID))
             if incoming.contains(where: { m in
                 m.serverID > 0 && !known.contains(m.serverID) && m.sender == me && abs(Int64(m.createdMS) - Int64(l.createdMS)) < 120_000
-                    && (l.type == Self.localImage ? { if case .image = m.body { true } else { false } }() : m.text == l.text)
+                    && (l.type < 0 ? true : m.text == l.text)
             }) { byID[k] = nil; images[k] = nil }
         }
         for m in incoming where m.visible(to: me) { byID[m.id] = m }
@@ -474,12 +474,13 @@ public final class Chat {
         images[id] = data
     }
 
-    public func send(video data: Data) {
-        push("{}", type: Self.localImage) { await DYChatPage.send(file: data, name: "VID_\(Int(Date.now.timeIntervalSince1970)).mp4", mime: "video/mp4", conversation: $0, peer: $1) }
+    public func send(video data: Data, cover: Data? = nil) {
+        let id = push("{}", type: -8) { await DYChatPage.send(file: data, name: "VID_\(Int(Date.now.timeIntervalSince1970)).mp4", mime: "video/mp4", conversation: $0, peer: $1) }
+        if let cover { images[id] = cover }
     }
 
-    public func send(voice data: Data) {
-        push("{}", type: Self.localImage) { await DYChatPage.send(file: data, name: "VOICE_\(Int(Date.now.timeIntervalSince1970)).m4a", mime: "audio/mp4", conversation: $0, peer: $1) }
+    public func send(voice data: Data, duration: Double = 0) {
+        push("{\"duration\":\(duration)}", type: -9) { await DYChatPage.send(file: data, name: "VOICE_\(Int(Date.now.timeIntervalSince1970)).m4a", mime: "audio/mp4", conversation: $0, peer: $1) }
     }
 
     /// 本地占位图片的内容
