@@ -7,7 +7,7 @@ struct MeScreen: View {
     @Environment(AweClient.self) private var client
     @Environment(Router.self) private var router
     @State private var kind: Library = .posts
-    @State private var lists: [Library: Paged<Post>] = [:]
+    @State private var lists: [Library: Paged<Post>] = Dictionary(uniqueKeysWithValues: Library.allCases.map { k in (k, Paged<Post> { try await AweClient.shared.library(k, $0) }) })
     @State private var resume = GridResume()
 
     var body: some View {
@@ -30,7 +30,7 @@ struct MeScreen: View {
                 Button("消息", systemImage: "bubble") { router.open(.messages) }.badge(router.allUnread)
             }
         }
-        .onChange(of: client.generation) { lists = [:] }
+        .onChange(of: client.generation) { lists = Dictionary(uniqueKeysWithValues: Library.allCases.map { k in (k, Paged<Post> { try await AweClient.shared.library(k, $0) }) }) }
     }
 
     private var content: some View {
@@ -59,12 +59,7 @@ struct MeScreen: View {
             .labelStyle(.iconOnly).fontWeight(.semibold).buttonStyle(.bordered).buttonBorderShape(.circle).foregroundStyle(.primary)
     }
 
-    private func list(_ k: Library) -> Paged<Post> {
-        if let l = lists[k] { return l }
-        let l = Paged<Post> { try await AweClient.shared.library(k, $0) }
-        DispatchQueue.main.async { if lists[k] == nil { lists[k] = l } }
-        return l
-    }
+    private func list(_ k: Library) -> Paged<Post> { lists[k]! }
 }
 
 /// 别人的主页
