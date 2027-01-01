@@ -4,13 +4,14 @@ import SwiftUI
 
 /// 四条流。首页和看视频的页面共用一个选择，在哪边切另一边都跟着
 enum Stream: String, Codable, Hashable, CaseIterable {
-    case live, nearby, following, recommended
+    case live, nearby, following, followLive, recommended
     @MainActor var title: String {
         switch self {
         case .recommended: "推荐"
         case .following: "关注"
         case .nearby: Locator.shared.city?.name ?? "同城"
         case .live: "直播"
+        case .followLive: "关注直播"
         }
     }
 }
