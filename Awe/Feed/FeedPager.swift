@@ -114,8 +114,8 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
         isFront = front
         scene = now
         model.pool.backgroundPlay = true
-        if now != .active, front, !isClean { model.pool.setAway(true); nowPlaying.bindFeed(model) { [weak self] by in self?.backgroundStep(by) } } // inactive 就接管声音，等 background 时播放器已被系统暂停、接不回来
-        if now == .active { nowPlaying.unbind(); model.pool.setAway(false); waiting?.cancel(); gaveUp = false; if pip.isOpen { model.pool.matchPlayer(); pip.comeBack() } }
+        if now != .active, front, !isClean { model.pool.setAway(true); nowPlaying.bindFeed(model) { [weak self] by in self?.backgroundStep(by) }; if !model.pool.listens { model.pool.onFinish = { [weak self] in self?.backgroundAdvance() ?? false } } } // inactive 就接管声音，等 background 时播放器已被系统暂停、接不回来
+        if now == .active { if !model.pool.listens { model.pool.onFinish = nil }; nowPlaying.unbind(); model.pool.setAway(false); waiting?.cancel(); gaveUp = false; if pip.isOpen { model.pool.matchPlayer(); pip.comeBack() } }
         if now == .background, was != .background, isClean, front {
             // 系统设置里关了自动小窗就不会开，这时要停下来，不能只剩声音在后台放
             waiting = Task { [weak self] in
@@ -257,6 +257,22 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
         let next = model.index + 1
         guard model.posts.indices.contains(next) else { if model.hasMore { Task { await model.loadMore() } }; return false }
         return step(1)
+    }
+
+    /// 后台播完自动下一条（跳过图集/直播），没有下一条就先拉取
+    private func backgroundAdvance() -> Bool {
+        var i = model.index + 1
+        while model.posts.indices.contains(i), model.posts[i].isGallery || model.posts[i].live != nil { i += 1 }
+        if model.posts.indices.contains(i) { model.advancePiP(to: i); return true }
+        guard model.hasMore else { return false }
+        Task { [weak self] in
+            guard let self else { return }
+            await model.loadMore()
+            var j = model.index + 1
+            while model.posts.indices.contains(j), model.posts[j].isGallery || model.posts[j].live != nil { j += 1 }
+            if model.posts.indices.contains(j) { model.advancePiP(to: j) }
+        }
+        return true
     }
 
     /// 后台用原生控制器切条：跳过图集/直播，直接换当前条（列表回来时再对齐）
