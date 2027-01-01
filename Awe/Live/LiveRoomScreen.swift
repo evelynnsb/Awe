@@ -195,15 +195,10 @@ private struct LivePage: View {
         }
         .onDisappear { player.close(); chat.close() }
         .onChange(of: client.generation) { if isCurrent { chat.reload() } }
-        // 打开多任务切换器时先停住，回来接着放最新的画面；退到后台就断开，回来重新连
+        // 后台继续放声音：不关播放器、不停住
         .onChange(of: phase) { old, new in
             guard isCurrent else { return }
-            switch new {
-            case .active where hasLeft: hasLeft = false; Task { await connect() }
-            case .active: player.setSuspended(false)
-            case .background: hasLeft = true; player.close(); chat.close()
-            default: player.setSuspended(true)
-            }
+            if new == .active, player.error != nil { Task { await connect() } }
         }
     }
 
